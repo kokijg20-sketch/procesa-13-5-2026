@@ -1,0 +1,159 @@
+---
+title: "index"
+author: "Jorge Juárez Guevara"
+format: html
+---
+
+```{r}
+#| label: importar-cargar-datos
+#| code-fold: true
+#| warning: false
+#| message: false
+
+
+library(tidyverse)
+library(plotly)
+library(DT)
+library(scales)
+library(ggthemes)
+library(sf)
+library(terra)
+library(tmap)
+```
+
+
+
+```{r}
+#| label: felidos-inicio
+#| code-fold: true
+#| warning: false
+#| message: false
+
+
+
+felidos <- st_read(
+  "felidos.csv",
+  options = c(
+    "X_POSSIBLE_NAMES=decimalLongitude", 
+    "Y_POSSIBLE_NAMES=decimalLatitude"  
+  ),
+  quiet = TRUE
+)
+
+```
+
+
+
+
+```{r}
+#| label: tabla-felidos
+#| code-fold: true
+#| warning: false
+#| message: false
+
+
+felidos |> select(species, eventDate, stateProvince) |> datatable(
+  colnames = c("Especie", "Fecha", "Provincia", "Localidad"),
+  options = list(pageLength = 10))
+
+```
+
+
+
+# Raster
+```{r}
+#| label: raster-preparar
+#| code-fold: true
+#| warning: false
+#| message: false
+#| 
+# Ayuda sobre el paquete terra
+help("terra-package")
+```
+
+```{r}
+#| label: individuos_por_especie1
+#| code-fold: true
+#| warning: false
+#| message: false
+ 
+g <-
+felidos |> ggplot(aes(x = fct_infreq(species))) + 
+  geom_bar(fill = "orange", color = "black") +
+  xlab("Especie") +
+  ylab("Cantidad de individuos")
+
+ggplotly(g)
+```
+
+```{r}
+#| label: individuos_por_especie2
+#| code-fold: true
+#| warning: false
+#| message: false
+
+# Lectura de una capa vectorial (GPKG) de provincias de Costa Rica
+provincias <- st_read(
+  "https://github.com/gf0604-procesamientodatosgeograficos/2026-i/raw/refs/heads/main/datos/ign/provincias.gpkg",
+  quiet = TRUE # para evitar el despliegue de mensajes
+)
+
+# Lectura de un archivo CSV con registros de presencia de félidos en Costa Rica
+felidos <- st_read(
+  "https://raw.githubusercontent.com/gf0604-procesamientodatosgeograficos/2026-i/refs/heads/main/datos/gbif/felidos.csv",
+  options = c(
+    "X_POSSIBLE_NAMES=decimalLongitude", # columna de longitud decimal
+    "Y_POSSIBLE_NAMES=decimalLatitude"   # columna de latitud decimal
+  ),
+  quiet = TRUE
+)
+
+# Lectura de una capa raster de altitud
+altitud <- rast(
+  "https://github.com/gf0604-procesamientodatosgeograficos/2026-i/raw/refs/heads/main/datos/worldclim/altitud.tif"
+)
+```
+
+```{r}
+# Especificar el modo interactivo
+tmap_mode("view")
+
+# Definir el mapa de provincias y registros de félidos
+mapa_altitud_provincias_felidos <-
+  
+  # Especificar el centro y el nivel inicial de zoom
+  tm_view(
+    set_view = c(lon = -84.2, lat = 9.6, zoom = 7)
+  ) +
+  
+  # Altitud
+  tm_shape(altitud, name = "Altitud") +
+  tm_raster(
+    col.scale = tm_scale_continuous(values = c("green", "yellow", "brown", "gray")),
+    col.legend = tm_legend(title = "Altitud (m)")
+  ) +
+  
+  
+  # Félidos (puntos)
+  tm_shape(felidos, name = "Félidos") +
+  tm_dots(
+    fill = "species",
+    fill.scale = tm_scale(values = "brewer.set1"),   # paleta Set1
+    fill.legend = tm_legend(title = "Especie"),       # título de la leyenda
+    
+    # Otras propiedades visuales
+    size = 0.5,
+    id = "species",
+    popup.vars = c(
+      "Localidad" = "locality",
+      "Fecha" = "eventDate",
+      "Fuente" = "institutionCode"
+    )
+  ) +
+  
+  # Definir la escala gráfica
+  tm_scalebar(position = c("left", "bottom"))
+
+# Mostrar el mapa
+mapa_altitud_provincias_felidos
+```
